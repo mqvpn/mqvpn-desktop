@@ -37,9 +37,6 @@
     ],
     "linux": {
       "deb": {
-        "depends": [
-          "mqvpn (>= 0.22.0)"
-        ],
         "postInstallScript": "deb/postinst",
         "preRemoveScript": "deb/prerm",
         "desktopTemplate": "deb/mqvpn.desktop"

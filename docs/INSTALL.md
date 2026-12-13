@@ -7,16 +7,24 @@ You also need an mqvpn server; see the
 
 Download the deb (amd64) from the
 [latest release](https://github.com/mqvpn/mqvpn-desktop/releases/latest), or
-[build it](DEVELOPING.md#build). Download the `mqvpn` deb (0.22.0 or later)
-from the [mqvpn releases](https://github.com/mqvpn/mqvpn/releases/latest),
-and install both:
+[build it](DEVELOPING.md#installers), and install it:
 
 ```sh
-sudo apt install ./mqvpn_<version>_amd64.deb ./mqvpn-desktop_<version>_amd64.deb
+sudo apt install ./mqvpn-desktop_<version>_amd64.deb
 ```
+
+The deb carries the mqvpn engine itself and runs it as
+`mqvpn-desktop.service`; it needs no `mqvpn` package.
 
 At first start the app asks to add you to the `mqvpn` group. Sign out and back
 in afterwards.
+
+Upgrade: install the new deb the same way. It restarts the service, so a live
+connection drops.
+
+Upgrade from 0.1.0: that version ran the engine of the `mqvpn` package. If
+you do not need the `mqvpn` package for anything else, you can remove it
+after upgrading: `sudo apt remove mqvpn`.
 
 ## macOS
 

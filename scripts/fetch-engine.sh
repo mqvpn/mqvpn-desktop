@@ -1,12 +1,15 @@
 #!/bin/sh
-# Fetches the pinned mqvpn engine into src-tauri/engine/: fetch-engine.sh <darwin_arm64|windows_amd64|windows_arm64>
+# Fetches the pinned mqvpn engine into src-tauri/engine/: fetch-engine.sh <darwin_arm64|windows_amd64|windows_arm64|linux_amd64>
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 . "$root/scripts/engine-pin"
+asset=${1:-}
 case ${1:-} in
   darwin_arm64) ext=tar.gz; files="mqvpn desktop.conf dev.mp0rta.mqvpn.client.plist LICENSE NOTICE third-party" ;;
   windows_amd64|windows_arm64) ext=zip; files="mqvpn.exe mqvpnctl.exe xquic.dll wintun.dll desktop.conf LICENSE NOTICE THIRD_PARTY_LICENSES" ;;
-  *) echo "usage: $0 <darwin_arm64|windows_amd64|windows_arm64>" >&2; exit 1 ;;
+  # the release names its Linux archive by the architecture alone
+  linux_amd64) asset=amd64; ext=tar.gz; files="bin/mqvpn systemd/mqvpn-desktop.service share/mqvpn/desktop.conf LICENSE NOTICE third-party" ;;
+  *) echo "usage: $0 <darwin_arm64|windows_amd64|windows_arm64|linux_amd64>" >&2; exit 1 ;;
 esac
 eval "want=\${SHA256_$1:-}"
 [ -n "$want" ] || { echo "no pinned hash for $1 in scripts/engine-pin" >&2; exit 1; }
@@ -15,7 +18,7 @@ eval "want=\${SHA256_$1:-}"
 tmp=$(mktemp -d "$root/src-tauri/.engine.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 archive=$tmp/mqvpn.$ext
-curl -fsSL -o "$archive" "https://github.com/mqvpn/mqvpn/releases/download/$TAG/mqvpn_${VERSION}_$1.$ext"
+curl -fsSL -o "$archive" "https://github.com/mqvpn/mqvpn/releases/download/$TAG/mqvpn_${VERSION}_$asset.$ext"
 if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum "$archive"); else got=$(shasum -a 256 "$archive"); fi
 got=${got%% *}
 [ "$got" = "$want" ] || { echo "sha256 mismatch for $1: got $got, pinned $want" >&2; exit 1; }
@@ -27,5 +30,14 @@ for f in $files; do
   [ -e "$tmp/x/$f" ] || { echo "$f is missing from the archive" >&2; exit 1; }
   cp -R "$tmp/x/$f" "$tmp/engine/"
 done
+if [ "$1" = linux_amd64 ]; then
+  # the release's unit runs mqvpn from /usr/local; the deb puts the engine in the app's resource folder
+  dir=/usr/lib/mqvpn-desktop/engine
+  unit=$tmp/engine/mqvpn-desktop.service
+  sed "s|/usr/local/bin/mqvpn|$dir/mqvpn|; s|/usr/local/share/mqvpn/desktop.conf|$dir/desktop.conf|" "$tmp/x/systemd/mqvpn-desktop.service" > "$unit"
+  if ! grep -qxF "ExecStart=$dir/mqvpn --config $dir/desktop.conf" "$unit" || grep -q /usr/local "$unit"; then
+    echo "mqvpn-desktop.service of the release does not have the expected paths:" >&2; grep -n -e ExecStart -e /usr/local "$unit" >&2 || true; exit 1
+  fi
+fi
 rm -rf "$root/src-tauri/engine"
 mv "$tmp/engine" "$root/src-tauri/engine"
