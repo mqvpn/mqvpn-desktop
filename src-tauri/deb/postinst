@@ -1,10 +1,13 @@
 #!/bin/sh
 set -e
-# The mqvpn package ships mqvpn-desktop.service but leaves it off: only this app uses it.
+# mqvpn-desktop.service runs the mqvpn this package carries; its socket is open to group mqvpn.
 if [ "$1" = configure ]; then
+    getent group mqvpn >/dev/null || groupadd --system mqvpn
+    systemctl daemon-reload 2>/dev/null || true
     systemctl enable mqvpn-desktop.service 2>/dev/null || true
     # not booted with systemd (a container build): nothing to start
     if [ -d /run/systemd/system ]; then
-        systemctl start mqvpn-desktop.service 2>/dev/null || true
+        # restart, not start: after an upgrade the running service is still the old mqvpn
+        systemctl restart mqvpn-desktop.service 2>/dev/null || true
     fi
 fi

@@ -2,9 +2,9 @@
 
 ## How it works
 
-The app runs as an ordinary user. The VPN itself runs in
-`mqvpn-desktop.service`, which ships in the `mqvpn` package, and the app
-controls it through the service's management socket. That socket is open to the
+The app runs as an ordinary user. On Linux, the deb includes the mqvpn engine
+and runs it as `mqvpn-desktop.service`. The app controls the service through
+its management socket. That socket is open to the
 `mqvpn` group only. Installing the app enables and starts the service; removing
 the app stops it. See mqvpn's
 [desktop service guide](https://github.com/mqvpn/mqvpn/blob/main/website/guide/desktop-service.md).
@@ -16,16 +16,16 @@ Needs Node.js, Rust and the
 
 ```sh
 npm install
-npm run tauri build   # src-tauri/target/release/bundle/deb/mqvpn-desktop_<version>_<arch>.deb
+npm run tauri build   # the app without the mqvpn engine
 ```
 
-### macOS and Windows bundles
+### Installers
 
-Unlike the deb, these bundles carry the mqvpn engine themselves (the version
-pinned in `scripts/engine-pin`). The `bundle` job of `.github/workflows/build.yml`
+The installers carry the mqvpn engine themselves (the version pinned in
+`scripts/engine-pin`). The `bundle` job of `.github/workflows/build.yml`
 runs on tags `v*`, on a manual run, or on a push whose head commit message
 contains `[bundle]`, and uploads them: a `.dmg` for macOS on Apple silicon, NSIS
-installers (`.exe`) for Windows x64 and arm64, and the Linux deb. The macOS app
+installers (`.exe`) for Windows x64 and arm64, and the Linux deb (amd64). The macOS app
 is ad-hoc signed (no Developer ID, not notarized); the Windows installers are
 not code-signed.
 
@@ -33,9 +33,11 @@ On the target system (Windows needs a POSIX shell such as Git Bash, plus
 `curl`):
 
 ```sh
-sh scripts/fetch-engine.sh darwin_arm64    # or windows_amd64, windows_arm64
-npm run tauri build -- --config src-tauri/bundle.macos.conf.json    # or bundle.windows.conf.json
+sh scripts/fetch-engine.sh linux_amd64    # or darwin_arm64, windows_amd64, windows_arm64
+npm run tauri build -- --config src-tauri/bundle.linux.conf.json    # or bundle.macos.conf.json, bundle.windows.conf.json
 ```
+
+The deb is at `src-tauri/target/release/bundle/deb/`.
 
 `fetch-engine.sh` downloads the pinned engine release, checks its SHA-256 and
 unpacks it into `src-tauri/engine/`.

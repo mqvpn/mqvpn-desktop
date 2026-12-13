@@ -28,13 +28,12 @@ You need your own [mqvpn server](https://github.com/mqvpn/mqvpn#server).
 Download the installer for your system from the
 [latest release](https://github.com/mqvpn/mqvpn-desktop/releases/latest).
 
-- **Linux** (amd64): install the deb together with the `mqvpn` deb (0.22.0 or
-  later) from the
-  [mqvpn releases](https://github.com/mqvpn/mqvpn/releases/latest):
-  `sudo apt install ./mqvpn_<version>_amd64.deb ./mqvpn-desktop_<version>_amd64.deb`
+- **Linux** (amd64):
+  `sudo apt install ./mqvpn-desktop_<version>_amd64.deb`
 - **macOS** (`.dmg`) and **Windows** (`-setup.exe`, x64 or arm64): the
-  installers carry the mqvpn engine themselves. They are not code-signed, so
-  the first start shows a warning.
+  installers are not code-signed, so the first start shows a warning.
+
+Every installer carries the mqvpn engine itself.
 
 The steps for each system, upgrading and removing are in
 [docs/INSTALL.md](docs/INSTALL.md).
