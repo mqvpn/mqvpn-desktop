@@ -2267,7 +2267,7 @@ dependencies = [
 
 [[package]]
 name = "mqvpn-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dirs",
  "gio 0.18.4",
