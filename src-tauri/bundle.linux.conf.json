@@ -9,7 +9,7 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libevent-2.1-7", "iproute2"],
+        "depends": ["libevent-2.1-7", "iproute2", "iptables"],
         "replaces": ["mqvpn (<< 0.24.0~)"],
         "files": {
           "/usr/lib/systemd/system/mqvpn-desktop.service": "engine/mqvpn-desktop.service"
