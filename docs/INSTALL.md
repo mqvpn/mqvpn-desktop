@@ -1,7 +1,7 @@
 # Install
 
 You also need an mqvpn server; see the
-[mqvpn README](https://github.com/mqvpn/mqvpn#server).
+[mqvpn README](https://github.com/mqvpn/mqvpn#installation).
 
 ## Linux (Debian/Ubuntu)
 

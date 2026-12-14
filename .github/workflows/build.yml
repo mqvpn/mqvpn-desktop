@@ -137,4 +137,4 @@ jobs:
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
           pre=""; case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; esac
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes $pre *
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --notes "Which file to download and how to install it: https://github.com/mqvpn/mqvpn-desktop#install" --generate-notes $pre *
