@@ -72,7 +72,7 @@ export function rolePatch(want: ShownRole, backup: boolean): { role: Role; backu
   return backup ? { role: 'use', backup: false } : { role: 'use' };
 }
 
-// ---- port fields and the save rule (Rust `settings.rs` checks the same two rules) ----
+// ---- port and DNS fields and the save rule (Rust `settings.rs` checks the same three rules) ----
 
 /** JS `trim` minus U+FEFF, i.e. Rust `settings::trim` and mobile Kotlin `trim`: White_Space without U+0085. */
 const WS = /[^\S\ufeff]/;
@@ -113,17 +113,40 @@ export function redundantPortsOk(text: string): boolean {
   return t.length < 255 && tokens.length <= 16 && tokens.every((x) => port(x) !== null);
 }
 
-export function fieldErrors(s: Settings): { reorderPorts?: string; redundantPorts?: string } {
+function dnsUsable(t: string): boolean {
+  const v4 = /^\d+(\.\d+){3}$/.test(t);
+  if (!v4 && !/^[\da-f:.]*:[\da-f:.]*$/i.test(t)) return false;
+  try {
+    // the URL parser holds an IPv6 parser; it rewrites a loose IPv4 form such as 01.1.1.1
+    const h = new URL(v4 ? `http://${t}` : `http://[${t}]`).hostname;
+    return (!v4 || h === t) && !['0.0.0.0', '[::]', '[::ffff:0:0]'].includes(h);
+  } catch {
+    return false;
+  }
+}
+
+/** The server the backend uses when the list is empty (Rust `DEFAULT_DNS`). */
+export const DEFAULT_DNS = '1.1.1.1';
+
+/** All-or-nothing, as Rust `parse_dns`: empty items skipped, ≤ 4 addresses; null = invalid, [] = the default server. */
+export function parseDns(text: string): string[] | null {
+  const servers = text.split(',').map(trim).filter(Boolean);
+  return servers.length <= 4 && servers.every(dnsUsable) ? servers : null;
+}
+
+export function fieldErrors(s: Settings): { reorderPorts?: string; redundantPorts?: string; dns?: string } {
   return {
     ...(s.reorderEnabled && !scanReorderPorts(s.reorderPorts).valid.length ? { reorderPorts: 'Enter at least one valid port' } : {}),
     ...(s.redundant && !redundantPortsOk(s.redundantPorts) ? { redundantPorts: 'Enter ports as a comma-separated list (1-65535)' } : {}),
+    ...(!parseDns(s.dns) ? { dns: 'Enter up to 4 IPv4 or IPv6 addresses, comma-separated' } : {}),
   };
 }
 
 /** The keys an error in each field holds back: the field and the switch that turns it on. */
-export const GATES: Record<'redundantPorts' | 'reorderPorts', (keyof Settings)[]> = {
+export const GATES: Record<'redundantPorts' | 'reorderPorts' | 'dns', (keyof Settings)[]> = {
   redundantPorts: ['scheduler', 'redundant', 'redundantPorts'],
   reorderPorts: ['reorderEnabled', 'reorderPorts'],
+  dns: ['dns'],
 };
 
 export function gatePatch(

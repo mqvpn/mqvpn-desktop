@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   connEffects, dirtyPatch, linkPatch, withLink, downPaths, engineBanner, failoverBanner, fieldErrors, fmtClock, gatePatch, pathStatus, RATE_CHART_H, rateChart,
   redundantBanner, redundantPortsOk, reorderCaption, rolePatch, scanReorderPorts, schedulerApplied, schedulerBanner, schedulerLabel,
-  settingsLocked, shownRole, SPLIT_PATCH, splitOf, titleDotColor,
+  parseDns, settingsLocked, shownRole, SPLIT_PATCH, splitOf, titleDotColor,
 } from './derive.ts';
 import type { EngineMessage, SchedulerStatus } from './api.ts';
 import type { AppState, Banner, Path, Settings } from './types.ts';
@@ -184,7 +184,7 @@ test('conn-state: leaving reconnecting, on or error drops the banner; staying or
 // Mobile parity: split choice, Use / Backup / Off, port fields, save rule
 const up = (p: Path): Path => ({ ...p, status: 'active', wasActive: true });
 const defaults = (): Settings => ({
-  serverAddr: '', tlsServerName: '', authKey: '', insecure: false, killSwitch: true, autoReconnect: true, dnsOn: true, dns: '1.1.1.1',
+  serverAddr: '', tlsServerName: '', authKey: '', insecure: false, killSwitch: true, autoReconnect: true, dns: '1.1.1.1',
   scheduler: 'wlb', redundant: false, traySpeed: true, redundantPorts: '', reorderEnabled: false, reorderProfile: 'cellular_bond',
   reorderPorts: '443', hybridEnabled: false, hybridTcpMode: 'auto', pmtud: false, serverPin: '',
 });
@@ -237,6 +237,24 @@ test('redundant ports shared vectors', () => {
   assert.deepEqual([pad(254).length, pad(255).length], [254, 255]);
   assert.deepEqual([ideo.length < 255, new TextEncoder().encode(ideo).length > 255], [true, true]);
   for (const [text, ok] of cases) assert.equal(redundantPortsOk(text), ok, JSON.stringify(text));
+});
+// the same table as `dns_shared_vectors` in src-tauri/src/settings.rs: keep both in step
+test('dns shared vectors', () => {
+  const cases: [string, boolean][] = [
+    ['', true], [' , ', true], ['9.9.9.9', true], [' 9.9.9.9 ,2620:fe::fe,', true], ['1.1.1.1,1.0.0.1,8.8.8.8,8.8.4.4', true],
+    ['1.1.1.1,1.0.0.1,8.8.8.8,8.8.4.4,9.9.9.9', false], ['dns.google', false], ['1.1.1', false], ['1.1.1.256', false],
+    ['01.1.1.1', false], ['1.1.1.1 8.8.8.8', false], ['1.1.1.1:53', false], ['[2620:fe::fe]', false], ['fe80::1%eth0', false],
+    ['1:2:3:4:5:6:7:8', true], ['1:2:3:4:5:6:7::', true], ['1::2:3:4:5:6:7:8', false], ['1::2::3', false], ['12345::', false],
+    ['2001:DB8::1.2.3.4', true], ['::1.2.3', false], ['127.0.0.1', true], ['0.0.0.0', false], ['::1', true], ['::', false],
+    ['::ffff:127.0.0.1', true], ['::ffff:0.0.0.0', false], ['::ffff:9.9.9.9', true],
+  ];
+  for (const [text, ok] of cases) assert.equal(parseDns(text) !== null, ok, JSON.stringify(text));
+  assert.deepEqual(parseDns(' 9.9.9.9 ,,2620:fe::fe'), ['9.9.9.9', '2620:fe::fe']);
+});
+test('a bad DNS list is an error and is held back', () => {
+  const s = { ...defaults(), dns: 'dns.google' };
+  assert.deepEqual(fieldErrors(s), { dns: 'Enter up to 4 IPv4 or IPv6 addresses, comma-separated' });
+  assert.deepEqual(gatePatch({ dns: s.dns, insecure: true }, fieldErrors(s)), { now: { insecure: true }, held: { dns: s.dns } });
 });
 test('a field is held back only by an error in its own group', () => {
   const patch = { insecure: false, reorderPorts: '', ...SPLIT_PATCH.backup };

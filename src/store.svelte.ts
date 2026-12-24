@@ -27,7 +27,6 @@ const DEFAULT_SETTINGS: Settings = {
   insecure: true,
   killSwitch: true,
   autoReconnect: true,
-  dnsOn: true,
   dns: '1.1.1.1',
   scheduler: 'wlb',
   redundant: false,
