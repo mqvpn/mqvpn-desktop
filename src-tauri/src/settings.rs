@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 pub const TUN_NAME: &str = "mqvpn-desktop";
 /// The engine's limit on path names (`MQVPN_MAX_PATHS`).
 const MAX_PATHS: usize = 8;
+/// The engine's limit on DNS servers (`MQVPN_CONFIG_MAX_DNS`): it drops the rest.
+const MAX_DNS: usize = 4;
+const DEFAULT_DNS: &str = "1.1.1.1";
 /// Fixed: no setting changes it.
 pub const RECONNECT_INTERVAL_SEC: i64 = 5;
 
@@ -62,10 +65,6 @@ pub fn merge_patch(cur: &AppSettings, patch: Value) -> Result<AppSettings, ApiEr
         let key = all.iter().find(|kv| overlay(&[**kv]).is_err()).map(|kv| kv.0.as_str()).unwrap_or("?");
         bad(format!("{key}: {e}"))
     })?;
-    // mqvpn refuses host names and zoned addresses (fe80::1%eth0) with 1002; IpAddr rejects both too
-    if patch.contains_key("dns") && s.dns.parse::<std::net::IpAddr>().is_err() {
-        return Err(bad(format!("dns: not an IPv4 or IPv6 address: {}", s.dns)));
-    }
     // checked only when the patch touches the group, so a hand-edited file cannot block unrelated saves
     let touches = |keys: &[&str]| keys.iter().any(|k| patch.contains_key(*k));
     if touches(&["scheduler", "redundant", "redundantPorts"]) && s.redundant && parse_redundant_ports(&s.redundant_ports).is_none() {
@@ -73,6 +72,9 @@ pub fn merge_patch(cur: &AppSettings, patch: Value) -> Result<AppSettings, ApiEr
     }
     if touches(&["reorderEnabled", "reorderPorts"]) && s.reorder_enabled && scan_reorder_ports(&s.reorder_ports).is_empty() {
         return Err(bad("reorderPorts: Enter at least one valid port".into()));
+    }
+    if touches(&["dns"]) && parse_dns(&s.dns).is_none() {
+        return Err(bad("dns: Enter up to 4 IPv4 or IPv6 addresses, comma-separated".into()));
     }
     Ok(s)
 }
@@ -94,6 +96,15 @@ pub fn parse_redundant_ports(text: &str) -> Option<Vec<u16>> {
         if !out.contains(&p) { out.push(p); }
     }
     Some(out)
+}
+
+/// All-or-nothing, as mobile's `DnsServersField.parse`: empty items skipped; None = invalid, empty = the default server.
+/// Unlike mobile, a loopback address is fine: Android's `addDnsServer` throws on it, a desktop may run its own resolver.
+pub fn parse_dns(text: &str) -> Option<Vec<&str>> {
+    // `IpAddr` refuses host names and zones (fe80::1%eth0), as mqvpn does
+    let usable = |t: &&str| t.parse::<std::net::IpAddr>().is_ok_and(|a| !a.to_canonical().is_unspecified());
+    let out: Vec<&str> = text.split(',').map(trim).filter(|t| !t.is_empty()).collect();
+    (out.len() <= MAX_DNS && out.iter().all(usable)).then_some(out)
 }
 
 /// Lenient, as mobile's `ReorderPlan.kt`: bad tokens ignored, first 16 distinct ports kept.
@@ -157,7 +168,12 @@ pub fn mqvpn_config(s: &AppSettings, ifs: &[NetInterface]) -> Value {
         "paths": paths,
     });
     if !backups.is_empty() { v["backup_paths"] = json!(backups); }
-    if s.dns_on { v["dns"] = json!([s.dns]); }
+    // an invalid stored list goes as typed: the engine refuses it instead of using other servers
+    v["dns"] = match parse_dns(&s.dns) {
+        Some(d) if d.is_empty() => json!([DEFAULT_DNS]),
+        Some(d) => json!(d),
+        None => json!([s.dns]),
+    };
     let raw = trim(&s.redundant_ports);
     if s.redundant && !raw.is_empty() {
         // an invalid stored list goes as typed: the engine refuses it instead of duplicating all UDP
@@ -198,7 +214,7 @@ mod tests {
         assert_eq!(p.parent().unwrap().parent(), dirs::config_dir().as_deref());
     }
     #[test] fn config_maps_every_field() {
-        let mut s = AppSettings{ server_addr:"198.51.100.7:443".into(), auth_key:Some("k".into()), dns_on:true, ..Default::default() };
+        let mut s = AppSettings{ server_addr:"198.51.100.7:443".into(), auth_key:Some("k".into()), ..Default::default() };
         s.scheduler = Scheduler::Minrtt;
         s.path_roles.insert("enp5s0".into(), PathRole::Off);
         let v = mqvpn_config(&s, &[eth("enp4s0",true), eth("enp5s0",true), eth("enp6s0",false)]);
@@ -223,10 +239,6 @@ mod tests {
         assert_eq!(mqvpn_config(&s, &[])["pin"], json!("P"));
         assert!(mqvpn_config(&AppSettings::default(), &[]).get("pin").is_none());
     }
-    #[test] fn dns_omitted_when_off() {
-        let s = AppSettings{ dns_on:false, ..Default::default() };
-        assert!(mqvpn_config(&s, &[]).get("dns").is_none());
-    }
     #[test] fn config_includes_down_interfaces() {
         let v = mqvpn_config(&AppSettings::default(), &[eth("enp6s0", false)]);
         assert_eq!(v["paths"], json!(["enp6s0"]));
@@ -249,7 +261,7 @@ mod tests {
         fs::write(&p, r#"{"serverAddr":5}"#).unwrap(); // a known key of the wrong type
         assert_eq!(load(&p), AppSettings::default());
         assert_eq!(fs::read_to_string(&bad).unwrap(), r#"{"serverAddr":5}"#, "replaces the older copy");
-        fs::write(&p, r#"{"dns":"9.9.9.9","bogus":1}"#).unwrap();
+        fs::write(&p, r#"{"dns":"9.9.9.9","dnsOn":false}"#).unwrap();
         assert_eq!(load(&p), AppSettings{ dns:"9.9.9.9".into(), ..Default::default() });
         assert!(p.exists());
         fs::remove_dir_all(d).unwrap();
@@ -270,17 +282,31 @@ mod tests {
         let d = e.detail.unwrap();
         assert!(d.contains("killSwitch") && !d.contains("sekret"), "{d}");
         assert_eq!(merge_patch(&cur, json!([1])).unwrap_err().code, ErrorCode::InvalidSettings);
-        let ok = merge_patch(&cur, json!({"dnsOn":false})).unwrap();
-        assert_eq!(ok, AppSettings{ dns_on:false, ..cur });
+        let ok = merge_patch(&cur, json!({"killSwitch":false})).unwrap();
+        assert_eq!(ok, AppSettings{ kill_switch:false, ..cur });
     }
-    #[test] fn merge_patch_dns_must_be_ip_literal() {
+    #[test] fn merge_patch_checks_dns() {
         let cur = AppSettings::default();
-        for ok in ["9.9.9.9", "2606:4700:4700::1111"] {
-            assert_eq!(merge_patch(&cur, json!({"dns":ok})).unwrap().dns, ok);
-        }
-        for bad in ["dns.google", "fe80::1%eth0", "", " 1.1.1.1"] {
-            assert_eq!(merge_patch(&cur, json!({"dns":bad})).unwrap_err().code, ErrorCode::InvalidSettings, "{bad}");
-        }
+        assert_eq!(merge_patch(&cur, json!({"dns":"9.9.9.9, 2620:fe::fe"})).unwrap().dns, "9.9.9.9, 2620:fe::fe");
+        assert_eq!(merge_patch(&cur, json!({"dns":"dns.google"})).unwrap_err().code, ErrorCode::InvalidSettings);
+    }
+    #[test] fn config_dns_list() {
+        let dns = |t: &str| mqvpn_config(&AppSettings{ dns:t.into(), ..Default::default() }, &[])["dns"].clone();
+        assert_eq!(dns(" 9.9.9.9,, 2620:fe::fe "), json!(["9.9.9.9", "2620:fe::fe"]));
+        assert_eq!(dns(" "), json!(["1.1.1.1"]));
+        assert_eq!(dns("9.9.9.9, dns.google"), json!(["9.9.9.9, dns.google"]), "left for the engine to refuse");
+    }
+    // the same table as `parseDns` in src/derive.test.ts: keep both in step
+    #[test] fn dns_shared_vectors() {
+        let cases = [
+            ("", true), (" , ", true), ("9.9.9.9", true), (" 9.9.9.9 ,2620:fe::fe,", true), ("1.1.1.1,1.0.0.1,8.8.8.8,8.8.4.4", true),
+            ("1.1.1.1,1.0.0.1,8.8.8.8,8.8.4.4,9.9.9.9", false), ("dns.google", false), ("1.1.1", false), ("1.1.1.256", false),
+            ("01.1.1.1", false), ("1.1.1.1 8.8.8.8", false), ("1.1.1.1:53", false), ("[2620:fe::fe]", false), ("fe80::1%eth0", false),
+            ("1:2:3:4:5:6:7:8", true), ("1:2:3:4:5:6:7::", true), ("1::2:3:4:5:6:7:8", false), ("1::2::3", false), ("12345::", false),
+            ("2001:DB8::1.2.3.4", true), ("::1.2.3", false), ("127.0.0.1", true), ("0.0.0.0", false), ("::1", true), ("::", false),
+            ("::ffff:127.0.0.1", true), ("::ffff:0.0.0.0", false), ("::ffff:9.9.9.9", true),
+        ];
+        for (text, ok) in cases { assert_eq!(parse_dns(text).is_some(), ok, "{text:?}"); }
     }
 
     #[test] fn redundant_ports_rule() {

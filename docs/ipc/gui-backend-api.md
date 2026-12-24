@@ -123,8 +123,7 @@ export interface AppSettings {
   serverPin: string;         // server-key pin from a connection link (43-char base64url); "" = none (default)
   killSwitch: boolean;
   autoReconnect: boolean;    // reconnect_interval fixed at 5 s (UI copy says so)
-  dnsOn: boolean;
-  dns: string;               // "1.1.1.1"
+  dns: string;               // ≤ 4 comma-separated IPv4 or IPv6 addresses; "" = 1.1.1.1 (default "1.1.1.1")
   scheduler: 'wlb' | 'minrtt' | 'failover'; // a stored 'backup_fec' loads as 'wlb'
   redundant: boolean;        // duplicate upload UDP on every path (default false)
   redundantPorts: string;    // "" = all UDP; else ≤ 16 comma-separated ports 1–65535, under 255 chars (default "")
@@ -382,7 +381,7 @@ Importing an existing `/etc/mqvpn/client.conf` is a later feature.
 | `serverPin` | `""` | `pin`, present iff non-empty. No check against `insecure: true`: the engine refuses both together (`CONFIG_INVALID`) |
 | `killSwitch` | `true` | `kill_switch` |
 | `autoReconnect` | `true` | `reconnect` + `reconnect_interval: 5` |
-| `dnsOn`, `dns` | `true`, `"1.1.1.1"` | `dns: [dns]` present iff `dnsOn`; `save_settings` refuses a `dns` that is not an IPv4 or IPv6 address literal (`invalid-settings`) |
+| `dns` | `"1.1.1.1"` | `dns: ["9.9.9.9", …]` (always emitted): the addresses in order, empty items skipped; `["1.1.1.1"]` when there are none. `save_settings` refuses more than 4 items or one that is not an IPv4 or IPv6 address literal, or is an unspecified address (`0.0.0.0`, `::`); a loopback address is accepted, for a resolver on this computer: `detail` "dns: Enter up to 4 IPv4 or IPv6 addresses, comma-separated". An invalid stored list (a hand-edited file) is sent as its text, so the engine refuses the config |
 | `scheduler` | `"wlb"` | `scheduler` (`wlb` / `minrtt` / `failover`) + `request_server_scheduler: true` — mqvpn (v0.18.0+) negotiates per connection; the client's choice affects downloads only when the server allows it (`[Multipath] AllowClientScheduler = true`), otherwise the server's choice wins (the GUI says so, §10; uploads still follow the client's). The effective scheduler arrives as `server-scheduler` / `Snapshot.serverScheduler`, from `status.get` (§9.3). |
 | `redundant` | `false` | `redundant: true\|false` (always emitted) — duplicates upload UDP packets on every path (TCP and downloads unchanged; up to N× data; only the `redundantPorts` when set). The GUI's mode radio: Throughput = `{wlb, false}`, Low latency = `{minrtt, false}`, Redundant = `{minrtt, true}`, Backup = `{failover, false}`. |
 | — (follows `redundant`) | — | `cc: "bbr"` when `redundant`, else `"bbr2"` (mqvpn's default) — mqvpn recommends `bbr` with redundant mode: `bbr2` slows a path after random losses, which can leave it too slow for its full copy. Covers what the client sends; the server keeps its own for downloads. |
@@ -674,6 +673,7 @@ the requests until the next attach; any other error, such as 1000
 | Settings "Smooth out packet order" + Profile, "UDP ports" | `settings.reorderEnabled` / `reorderProfile` / `reorderPorts`; open while on; field error or helper "Comma-separated, e.g. 443"; warnings (`--orange`) "Only the first 16 ports take effect" (more than 16 distinct valid ports) and "Invalid ports ignored: …" (frontend scan of the text) |
 | Settings "TCP boost" + "TCP mode" | `settings.hybridEnabled` / `hybridTcpMode`; caption "Carry TCP over its own lane — `<Auto\|Stream\|Raw>`"; open while on |
 | Settings "Adjust packet size automatically" | `settings.pmtud` |
+| Settings "DNS servers" field | `settings.dns`, under Advanced; placeholder "1.1.1.1"; helper "IPv4 or IPv6 addresses, comma-separated. Leave empty for the default." or the field error (frontend rule, same as `save_settings`) |
 | Settings field errors (`--red`) and Home connect dimmed | frontend rule (§8, as `save_settings` checks): an invalid field holds back its own group from saving; while any field is invalid and `conn` is `off`/`error`, the connect button is at 50 % opacity and does nothing |
 | Settings "Engine messages (N)" list | `Snapshot.messages` + `engine-message`; newest first; row = time `HH:MM:SS` from `epochMs`, level dot (error `--red`, warn `--orange`, info `--t2`), `text`; empty → "No messages." |
 | Redundant banners | `redundant` (and `Snapshot.redundantPaused` on load): `paused: true` → warn "Redundant paused — no connection can carry your uploads alone, so each packet is sent once until one can."; `paused: false` while `on` → ok "Redundant resumed — sending copies on every connection again."; `paused: false` in any other state → no banner (mqvpn resets the pause without notice when the session leaves `connected`) |

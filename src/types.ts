@@ -45,7 +45,6 @@ export interface Settings {
   insecure: boolean;
   killSwitch: boolean;
   autoReconnect: boolean;
-  dnsOn: boolean;
   dns: string;
   scheduler: Scheduler;
   redundant: boolean;

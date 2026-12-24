@@ -111,8 +111,7 @@ export interface AppSettings {
   insecure: boolean;
   killSwitch: boolean;
   autoReconnect: boolean;
-  dnsOn: boolean;
-  dns: string;
+  dns: string; // up to 4 comma-separated addresses; '' = 1.1.1.1
   scheduler: Scheduler;
   redundant: boolean;
   traySpeed: boolean; // ↓↑ Mbps beside the tray icon; tray only, not in the mqvpn config

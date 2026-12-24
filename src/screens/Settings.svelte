@@ -2,6 +2,7 @@
   import Toggle from '../components/Toggle.svelte';
   import type { HybridTcpMode, ReorderProfile } from '../api';
   import {
+    DEFAULT_DNS,
     fieldErrors,
     fmtClock,
     reorderCaption,
@@ -89,13 +90,14 @@
   </div>
 {/snippet}
 
-{#snippet portField(id: string, value: string, oninput: (v: string) => void, helper: string, error: string | undefined)}
+{#snippet listField(id: string, label: string, value: string, oninput: (v: string) => void, helper: string, error: string | undefined, placeholder = '')}
   <div style="display: flex; flex-direction: column; gap: 5px">
-    <label for={id} style="font-size: 12px; color: var(--t2)">UDP ports</label>
+    <label for={id} style="font-size: 12px; color: var(--t2)">{label}</label>
     <input
       {id}
       class="input-fill"
       disabled={locked}
+      {placeholder}
       {value}
       aria-invalid={!!error}
       aria-describedby="{id}-note"
@@ -205,13 +207,6 @@
         'Retry every 5 seconds if the server is unreachable',
         s.autoReconnect,
         () => setSettings({ autoReconnect: !s.autoReconnect }),
-        false,
-      )}
-      {@render toggleRow(
-        'Private DNS',
-        `Send name lookups through the tunnel (${s.dns}) so they can’t leak`,
-        s.dnsOn,
-        () => setSettings({ dnsOn: !s.dnsOn }),
         true,
       )}
     </div>
@@ -235,8 +230,9 @@
             {@render radio(split === k, splitOf(savedSettings()) === k, SPLIT_PATCH[k], label, dim)}
             {#if split === k && k === 'redundant'}
               <div style="margin-left: 26px">
-                {@render portField(
+                {@render listField(
                   'settings-redundant-ports',
+                  'UDP ports',
                   s.redundantPorts,
                   (v) => setSettings({ redundantPorts: v }),
                   'Leave empty to copy all UDP. Up to 16 ports, comma-separated.',
@@ -275,8 +271,9 @@
                 {#each PROFILES as p (p)}<option value={p}>{profileName(p)}</option>{/each}
               </select>
             </div>
-            {@render portField(
+            {@render listField(
               'settings-reorder-ports',
+              'UDP ports',
               s.reorderPorts,
               (v) => setSettings({ reorderPorts: v }),
               'Comma-separated, e.g. 443',
@@ -325,8 +322,19 @@
           'For networks that drop large packets. The server must have PMTUD on too.',
           s.pmtud,
           () => setSettings({ pmtud: !s.pmtud }),
-          true,
+          false,
         )}
+        <div style="padding: 11px 0">
+          {@render listField(
+            'settings-dns',
+            'DNS servers',
+            s.dns,
+            (v) => setSettings({ dns: v }),
+            'IPv4 or IPv6 addresses, comma-separated. Leave empty for the default.',
+            errors.dns,
+            DEFAULT_DNS,
+          )}
+        </div>
       </div>
     {/if}
   </div>
