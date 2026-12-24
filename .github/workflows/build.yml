@@ -117,13 +117,14 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      # the attest step below needs these two
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
+      - run: |
           set -eu
           mkdir dist
           # one flat folder: two installers with the same name would overwrite each other, so refuse that
@@ -136,5 +137,17 @@ jobs:
           [ "$(ls | wc -l)" -eq 4 ] || { echo "expected 4 installers (dmg, two exe, deb), found:"; ls; exit 1; }
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
+      # records that this workflow built these files from this tag; it runs before the release is
+      # created, so a release never lacks the record. The apt repository (mqvpn/mqvpn-apt) takes the
+      # deb only with this record, and only from a workflow file named build.yml: if this file is
+      # renamed, change the name in mqvpn-apt's scripts/products.sh too
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-checksums: dist/SHA256SUMS
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: dist
+        run: |
+          set -eu
           pre=""; case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; esac
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --notes "Which file to download and how to install it: https://github.com/mqvpn/mqvpn-desktop#install" --generate-notes $pre *
